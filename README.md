@@ -2,7 +2,7 @@
 
 An offline-first NYC subway helper, built by someone who just moved to New York and kept getting lost underground.
 
-> **Status:** First working version (v0.1). Plan a trip, see the fastest option, start a trip with a stop countdown, and change destination mid-ride – all offline. This README is updated as the project moves forward.
+> **Status:** v0.2. Plan a trip, see the fastest option, start a trip with a stop countdown, and change destination mid-ride – all offline. This README is updated as the project moves forward.
 
 ## Try it
 
@@ -15,7 +15,11 @@ Open it once with internet. After that it works with no signal at all.
 
 ### What works now (v0.1)
 
-- **Search** stations or places ("Times Square", "Rockefeller Center"), offline
+- **Start from where you are:** 📍 *My current location* uses GPS, which works without internet above ground
+- **Go to any restaurant, shop or address:** e.g. "Joe's Pizza" or "350 5th Ave". Searching a new place needs signal; once used, it's saved on your phone and searchable offline (★ to keep it as a favorite)
+- **Paste a Google Maps link** or coordinates to pin a location
+- **Stations and landmarks** ("Times Square", "Rockefeller Center") always searchable offline
+- **Walking directions to and from the station:** "Walk 7 min (387 m) west to 125 St station", "Exit and walk 2 min southeast to Joe's Pizza"
 - **Fastest route with real schedule times:** "Train at 9:37 AM, arrive 10:14 AM"
 - **Options side by side,** fastest first: stay inside (no extra fare), fewer transfers, exit & pay again, just walk
 - **Step-by-step directions:** uptown/downtown platform, which train toward where, how many stops, where to change (free, don't exit)
@@ -27,6 +31,7 @@ Open it once with internet. After that it works with no signal at all.
 
 - Times come from the MTA's regular timetable; live delays and weekend service changes are not included yet.
 - Holiday schedules (calendar exceptions) are not applied yet.
+- Searching a *new* restaurant or address needs internet (uses the free OpenStreetMap-based Photon search; only the search text is sent). Walking directions are a straight-line direction (e.g. "heading northwest"), not street-by-street yet.
 - **iPhone:** web apps can't vibrate, and alerts only fire while the app is open on screen. Reliable lock-screen alerts need the native app version (planned).
 - Fare labels assume a $3.00 base fare and that leaving the station means paying again; to be verified against current MTA/OMNY rules.
 
@@ -107,6 +112,7 @@ Everything below works **offline**. Anything that changes day to day (service ch
 
 - **Data:** MTA public GTFS feeds (stations, routes, schedules, transfers, entrances)
 - **Routing:** RAPTOR algorithm in plain JavaScript, no server
+- **Place search:** Photon (OpenStreetMap) when online; GPS and saved places offline
 - **Prototype:** Installable web app (PWA) that works offline, hosted free on GitHub Pages
 - **Later:** Native iPhone/Android app for reliable background alerts and lock-screen countdown
 
@@ -125,6 +131,7 @@ app/                    The app (installable web app, works offline)
 scripts/build_data.py   Converts MTA's GTFS feed into app/data/subway.json
 tests/router.test.mjs   Routing tests on real data (node tests/router.test.mjs)
 tests/e2e_browser.py    Browser test incl. offline (Playwright)
+tests/e2e_places.py     Browser test: GPS start, place search, offline reuse
 ```
 
 ### Updating the subway data
@@ -162,3 +169,4 @@ cd app && python3 -m http.server 8765
 - **2026-12-10** – Added the offline data builder (`scripts/build_data.py`) and test trips.
 - **2026-12-10** – Expanded roadmap: platform, exit and best-car guidance; traveler profiles (family, older people, wheelchair, luggage); elevator outages; service changes; saved trips.
 - **2026-12-10** – **v0.1:** first working app. Offline data with full timetables, routing engine with tests, trip planning, options (fastest first), step-by-step directions, trip countdown with alerts, mid-ride change of destination, saved places. Tested in a phone-sized browser, including fully offline.
+- **2026-12-10** – **v0.2:** plan from/to real places, not just stations. My current location (GPS), online search for restaurants/shops/addresses, map-link pasting, searched places reusable offline, walking directions to and from stations.

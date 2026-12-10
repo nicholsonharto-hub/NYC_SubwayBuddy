@@ -12,6 +12,7 @@ const WALK_SPEED = 1.25;      // m/s
 const WALK_DETOUR = 1.3;      // street walk vs straight line
 const ACCESS_RADIUS_M = 900;  // how far we'll walk to/from a station for a place search
 const DIRECT_WALK_MAX_M = 2000;
+const FAR_ACCESS_M = 2500;      // max walk to a station when none are close
 const MAX_ROUNDS = 5;         // up to 4 transfers
 
 export function haversineM(lat1, lon1, lat2, lon2) {
@@ -87,12 +88,16 @@ export class Router {
       const cx = this.stations[place.station].cx;
       return this.complex[cx].map((sid) => [sid, 0]);
     }
-    const out = [];
+    const all = [];
     for (const [sid, s] of Object.entries(this.stations)) {
-      const m = haversineM(place.lat, place.lon, s.lat, s.lon);
-      if (m <= ACCESS_RADIUS_M) out.push([sid, walkSeconds(m)]);
+      all.push([sid, haversineM(place.lat, place.lon, s.lat, s.lon)]);
     }
-    return out;
+    all.sort((a, b) => a[1] - b[1]);
+    // Every station within a comfortable walk; if the place is far from the subway,
+    // fall back to the few nearest stations (up to a ~30 min walk).
+    let pick = all.filter(([, m]) => m <= ACCESS_RADIUS_M);
+    if (pick.length < 3) pick = all.slice(0, 4).filter(([, m]) => m <= FAR_ACCESS_M);
+    return pick.map(([sid, m]) => [sid, walkSeconds(m)]);
   }
 
   placeLatLon(place) {

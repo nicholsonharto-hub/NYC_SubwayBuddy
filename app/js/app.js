@@ -1,6 +1,6 @@
 // NYC_SubwayBuddy app: screens, search, trip tracking and alerts.
 // Everything here runs on the phone with the offline dataset; no network calls.
-import { Router, fmtTime, secondsOfDay, lineSort, FARE } from "./router.js";
+import { Router, fmtTime, secondsOfDay, lineSort, FARE, haversineM } from "./router.js";
 import { LANDMARKS } from "./places.js";
 
 const $view = document.getElementById("view");
@@ -45,7 +45,7 @@ function bullet(route, big = false) {
 }
 const bullets = (routes) => `<span class="bullets">${routes.map((x) => bullet(x)).join("")}</span>`;
 const stName = (sid) => R.stations[sid]?.n ?? sid;
-const placeName = (p) => (p.station ? stName(p.station) : p.name);
+const placeName = (p) => (p.station ? stName(p.station) : p.label || p.name);
 
 // Rough outline of Manhattan, so we only say "uptown/downtown" where New Yorkers use those words.
 const MANHATTAN = [[-74.0194, 40.7006], [-73.9712, 40.7101], [-73.9718, 40.7280], [-73.9442, 40.7759],
@@ -57,6 +57,18 @@ function inManhattan(lat, lon) {
     if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+function compass(lat1, lon1, lat2, lon2) {
+  const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+  const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+    Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+  const deg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Math.round(deg / 45) % 8];
+}
+function walkTo(fromPlace, sid) {
+  const st = R.stations[sid];
+  const [a, b] = fromPlace.station ? [R.stations[fromPlace.station].lat, R.stations[fromPlace.station].lon] : [fromPlace.lat, fromPlace.lon];
+  return { m: Math.round(haversineM(a, b, st.lat, st.lon)), dir: compass(a, b, st.lat, st.lon) };
 }
 function directionWords(leg) {
   const s = R.stations[leg.from];
@@ -86,6 +98,9 @@ function buildIndex() {
   }
   for (const l of LANDMARKS) INDEX.push({ kind: "place", label: l.name, place: { ...l }, key: norm(l.name) });
   for (const sp of store.get("saved", [])) INDEX.push({ kind: "saved", label: sp.label, place: sp.place, key: norm(sp.label) });
+  for (const rp of store.get("recent", [])) {
+    if (!rp.place.station) INDEX.push({ kind: "recent", label: rp.label, sub: rp.sub, place: rp.place, key: norm(rp.label) });
+  }
 }
 function search(q) {
   const nq = norm(q);
@@ -101,6 +116,7 @@ function search(q) {
     else if (k.includes(nq)) score = 40;
     if (!score) continue;
     if (it.kind === "saved") score += 15;
+    if (it.kind === "recent") score += 10;
     if (it.kind === "place") score += 5;
     scored.push([score, it]);
   }
@@ -129,31 +145,109 @@ function render() {
 }
 
 // ---------- place field (autocomplete) ---------------------------------------
-function placeField(id, label, value, onPick, placeholder) {
+// Sources, in order: my current location (GPS works without internet), a pasted
+// map link or coordinates, saved/recent places, stations and landmarks (all offline),
+// then any restaurant, shop or address via online search when there's signal.
+const NYC_BBOX = "-74.26,40.49,-73.70,40.92";
+
+function parseCoords(text) {
+  const t = decodeURIComponent(text);
+  const pats = [/@(-?\d+\.\d+),(-?\d+\.\d+)/, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /[?&](?:q|ll|query|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/];
+  for (const re of pats) {
+    const m = t.match(re);
+    if (m) {
+      const lat = +m[1], lon = +m[2];
+      if (lat > 40.4 && lat < 41 && lon > -74.4 && lon < -73.6) return { lat, lon, name: "Pinned location" };
+    }
+  }
+  return null;
+}
+
+async function searchOnline(q, signal) {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=40.75&lon=-73.98&bbox=${NYC_BBOX}`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error("search failed");
+  const js = await res.json();
+  return (js.features || []).map((f) => {
+    const p = f.properties || {};
+    const [lon, lat] = f.geometry.coordinates;
+    const street = [p.housenumber, p.street].filter(Boolean).join(" ");
+    const name = p.name || street || "Unnamed place";
+    const sub = [p.name ? street : "", p.district || p.locality || p.city].filter(Boolean).join(", ");
+    return { kind: "online", label: name, sub, place: { lat, lon, name, sub } };
+  });
+}
+
+function getMyLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("no gps"));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, name: "My location", gps: true }),
+      reject,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+}
+
+function placeField(id, label, value, onPick, placeholder, { allowGps = false } = {}) {
   const wrap = document.createElement("div");
   wrap.className = "field";
   wrap.innerHTML = `<label for="${id}">${label}</label>
-    <input id="${id}" autocomplete="off" placeholder="${esc(placeholder)}" value="${value ? esc(placeName(value)) : ""}">
+    <input id="${id}" autocomplete="off" enterkeyhint="search" placeholder="${esc(placeholder)}" value="${value ? esc(placeName(value)) : ""}">
     <div class="suggest" hidden></div>`;
   const input = wrap.querySelector("input");
   const box = wrap.querySelector(".suggest");
-  const show = () => {
-    const res = search(input.value);
-    if (!res.length) { box.hidden = true; return; }
-    box.innerHTML = res.map((it, i) => `<button type="button" data-i="${i}">
-        <span>${it.kind === "saved" ? "★ " : it.kind === "place" ? "📍 " : ""}${esc(it.label)}</span>
-        ${it.lines ? bullets(it.lines) : `<small>${it.kind === "saved" ? "Saved" : "Place"}</small>`}
-      </button>`).join("");
-    box.hidden = false;
-    box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-      const it = res[+b.dataset.i];
-      input.value = it.label; box.hidden = true;
-      onPick({ ...it.place, label: it.label });
+  let items = [], ctrl = null, timer = null;
+
+  const pick = (it) => {
+    input.value = it.label; box.hidden = true;
+    onPick({ ...it.place, label: it.label, ...(it.sub ? { sub: it.sub } : {}) });
+  };
+  const draw = (status = "") => {
+    const rows = items.map((it, i) => {
+      const icon = { saved: "★ ", recent: "↺ ", place: "📍 ", online: "📍 ", gps: "🧭 ", pin: "📌 " }[it.kind] || "";
+      const right = it.lines ? bullets(it.lines) : `<small>${esc(it.sub || { saved: "Saved", recent: "Recent", place: "Place", gps: "Uses GPS, works offline", pin: "From link" }[it.kind] || "")}</small>`;
+      return `<button type="button" data-i="${i}"><span>${icon}${esc(it.label)}</span>${right}</button>`;
+    }).join("");
+    box.innerHTML = rows + (status ? `<div class="muted" style="padding:10px 14px;font-size:14px">${status}</div>` : "");
+    box.hidden = !rows && !status;
+    box.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+      const it = items[+b.dataset.i];
+      if (it.kind === "gps") {
+        input.value = "Finding you…";
+        try { pick({ kind: "gps", label: "My location", place: await getMyLocation() }); }
+        catch { input.value = ""; toast("Couldn't get your location. Check that location is allowed for this app."); }
+        return;
+      }
+      pick(it);
     }));
   };
-  input.addEventListener("input", show);
-  input.addEventListener("focus", () => { input.select(); if (input.value) show(); });
-  input.addEventListener("blur", () => setTimeout(() => (box.hidden = true), 200));
+  const update = () => {
+    const q = input.value.trim();
+    items = [];
+    if (allowGps) items.push({ kind: "gps", label: "My current location" });
+    const pin = parseCoords(q);
+    if (pin) items.push({ kind: "pin", label: "Pinned location", place: pin });
+    items.push(...search(q));
+    draw();
+    clearTimeout(timer); if (ctrl) ctrl.abort();
+    if (q.length < 3 || pin) return;
+    if (!navigator.onLine) { draw("No signal: showing stations, landmarks and places you've used before."); return; }
+    timer = setTimeout(async () => {
+      ctrl = new AbortController();
+      draw("Searching restaurants, shops & addresses…");
+      try {
+        const online = await searchOnline(q, ctrl.signal);
+        const have = new Set(items.map((i) => i.label.toLowerCase()));
+        items.push(...online.filter((o) => !have.has(o.label.toLowerCase())));
+        draw(online.length ? "" : "No more matches.");
+      } catch (e) {
+        if (e.name !== "AbortError") draw("Couldn't search online right now. Stations and saved places still work.");
+      }
+    }, 350);
+  };
+  input.addEventListener("input", update);
+  input.addEventListener("focus", () => { input.select(); update(); });
+  input.addEventListener("blur", () => setTimeout(() => (box.hidden = true), 250));
   return wrap;
 }
 
@@ -192,12 +286,12 @@ function savedChips(onPick) {
 function renderPlanPane(pane) {
   const card = document.createElement("div");
   card.className = "card";
-  card.appendChild(placeField("from", "From", state.from, (p) => (state.from = p), "Station or place, e.g. 125 St"));
+  card.appendChild(placeField("from", "From", state.from, (p) => (state.from = p), "My location, a place, address or station", { allowGps: true }));
   const swap = document.createElement("div");
   swap.innerHTML = `<button class="btn small secondary" type="button" style="margin:0 0 10px">⇅ Swap</button>`;
   swap.querySelector("button").addEventListener("click", () => { [state.from, state.to] = [state.to, state.from]; renderHome(); });
   card.appendChild(swap);
-  card.appendChild(placeField("to", "To", state.to, (p) => (state.to = p), "Where to? e.g. Times Square"));
+  card.appendChild(placeField("to", "To", state.to, (p) => (state.to = p), "Restaurant, address, place or station"));
 
   const whenWrap = document.createElement("div");
   whenWrap.className = "field";
@@ -238,12 +332,14 @@ function planTrip() {
 }
 
 function remember(place) {
+  if (place.gps) return;
   const label = place.label || placeName(place);
   const recent = store.get("recent", []).filter((r) => r.label !== label);
-  recent.unshift({ label, place: stripLabel(place) });
-  store.set("recent", recent.slice(0, 8));
+  recent.unshift({ label, sub: place.sub, place: stripLabel(place) });
+  store.set("recent", recent.slice(0, 20));
+  buildIndex();
 }
-const stripLabel = ({ label, ...p }) => p;
+const stripLabel = ({ label, sub, gps, ...p }) => p;
 
 // ---------- I'M ON A TRAIN ----------------------------------------------------
 function renderTrainPane(pane) {
@@ -287,7 +383,7 @@ function renderTrainPane(pane) {
   }
 
   if (t.pos !== null && t.pos !== undefined) {
-    card.appendChild(placeField("to2", "4. Where do you want to go now?", state.to, (pl) => (state.to = pl), "New destination"));
+    card.appendChild(placeField("to2", "4. Where do you want to go now?", state.to, (pl) => (state.to = pl), "Restaurant, address, place or station"));
     const b = document.createElement("button");
     b.className = "btn"; b.textContent = "Show my options";
     b.addEventListener("click", () => {
@@ -376,7 +472,7 @@ function wireSave() {
     const name = window.prompt("Name this place (e.g. Home, Work, Church)", state.to.label || placeName(state.to));
     if (!name) return;
     const saved = store.get("saved", []).filter((s) => s.label !== name);
-    saved.push({ label: name, place: stripLabel(state.to) });
+    saved.push({ label: name, sub: state.to.sub, place: stripLabel(state.to) });
     store.set("saved", saved);
     buildIndex();
     toast(`Saved "${name}". It's on your home screen now.`);
@@ -390,7 +486,13 @@ function stepsHtml(o) {
   const legs = o.legs;
   legs.forEach((l, i) => {
     if (l.type === "access") {
-      out.push(step("🚇", "Go into the station", `About ${mins(l.secs)} min to reach the platform.`, null));
+      if (state.from && !state.from.station && state.mode !== "onboard") {
+        const w = walkTo(state.from, l.to);
+        out.push(step("🚶", `Walk to ${stName(l.to)} station`,
+          `About ${mins(l.secs - 120)} min (${w.m} m) ${w.dir}. Look for the subway entrance with ${bullets(R.linesAt(l.to))}.`, null));
+      } else {
+        out.push(step("🚇", "Go into the station", `About ${mins(l.secs)} min to reach the platform.`, null));
+      }
     } else if (l.type === "ride") {
       const prev = legs[i - 1];
       const boarding = !prev || prev.type === "access" || prev.type === "transfer" || prev.type === "walk";
@@ -412,9 +514,23 @@ function stepsHtml(o) {
       out.push(step("🚶", `Exit and walk to ${stName(l.to)}`,
         last ? `About ${mins(l.secs)} min.` : `About ${mins(l.secs)} min. <b>You'll pay again</b> (about ${money(FARE)}) when you enter.`, null));
     } else if (l.type === "street") {
-      out.push(step("🚶", legs.length === 1 ? `Walk there` : `Exit and walk to ${esc(placeName(state.to))}`, `About ${mins(l.secs)} min (${l.meters} m).`, null));
+      let dir = "";
+      const to = state.to;
+      if (to.lat || to.station) {
+        const [tl, tn] = to.station ? [R.stations[to.station].lat, R.stations[to.station].lon] : [to.lat, to.lon];
+        const fromP = legs.length === 1 ? state.from : R.stations[l.from];
+        if (fromP) {
+          const [fl, fn] = fromP.station ? [R.stations[fromP.station].lat, R.stations[fromP.station].lon] : [fromP.lat, fromP.lon];
+          if (fl) dir = compass(fl, fn, tl, tn);
+        }
+      }
+      out.push(step("🚶", legs.length === 1 ? `Walk there` : `Exit and walk to ${esc(placeName(state.to))}`,
+        `About ${mins(l.secs)} min (${l.meters} m)${dir ? `, heading ${dir}` : ""}.`, null));
     } else if (l.type === "egress") {
-      out.push(step("🚶", `Exit and walk to ${esc(placeName(state.to))}`, `About ${mins(l.secs)} min.`, null));
+      const st = R.stations[l.from], to = state.to;
+      const dir = to.lat ? compass(st.lat, st.lon, to.lat, to.lon) : "";
+      out.push(step("🚶", `Exit and walk to ${esc(placeName(to))}`,
+        `About ${mins(l.secs)} min${dir ? `, heading ${dir}` : ""}.${to.sub ? ` ${esc(to.sub)}` : ""}`, null));
     }
   });
   out.push(step("🏁", `Arrive ${esc(placeName(state.to))}`, "", o.arrive));

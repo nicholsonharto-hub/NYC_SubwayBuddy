@@ -1,6 +1,6 @@
 // Service worker: saves the whole app (including the subway data) on the phone,
 // so it opens and works with no signal. Bump VERSION whenever files change.
-const VERSION = "sb-v1";
+const VERSION = "sb-v2";
 const FILES = [
   "./",
   "index.html",
@@ -30,6 +30,8 @@ self.addEventListener("activate", (e) => {
 // Offline first: answer from the saved copy; quietly refresh it when there's signal.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // Online place search goes straight to the network (it only works with signal anyway)
+  if (new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((cached) => {
       const fresh = fetch(e.request)
