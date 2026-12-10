@@ -1,0 +1,28 @@
+// Common places people search for, so you can type "Times Square" instead of a station name.
+// Coordinates are approximate (a central point of the place). Add your own as you go.
+export const LANDMARKS = [
+  { name: "Times Square", lat: 40.7580, lon: -73.9855 },
+  { name: "Rockefeller Center", lat: 40.7587, lon: -73.9787 },
+  { name: "Grand Central Terminal", lat: 40.7527, lon: -73.9772 },
+  { name: "Penn Station", lat: 40.7506, lon: -73.9935 },
+  { name: "Empire State Building", lat: 40.7484, lon: -73.9857 },
+  { name: "Bryant Park", lat: 40.7536, lon: -73.9832 },
+  { name: "Columbus Circle", lat: 40.7681, lon: -73.9819 },
+  { name: "Central Park (south end)", lat: 40.7661, lon: -73.9776 },
+  { name: "Metropolitan Museum of Art", lat: 40.7794, lon: -73.9632 },
+  { name: "Museum of Natural History", lat: 40.7813, lon: -73.9740 },
+  { name: "Union Square", lat: 40.7359, lon: -73.9911 },
+  { name: "Washington Square Park", lat: 40.7308, lon: -73.9973 },
+  { name: "Wall Street / NYSE", lat: 40.7069, lon: -74.0113 },
+  { name: "World Trade Center", lat: 40.7127, lon: -74.0134 },
+  { name: "Brooklyn Bridge (Manhattan side)", lat: 40.7061, lon: -73.9969 },
+  { name: "Chinatown", lat: 40.7158, lon: -73.9970 },
+  { name: "Hudson Yards", lat: 40.7538, lon: -74.0020 },
+  { name: "Chelsea Market", lat: 40.7424, lon: -74.0060 },
+  { name: "Barclays Center", lat: 40.6826, lon: -73.9754 },
+  { name: "Yankee Stadium", lat: 40.8296, lon: -73.9262 },
+  { name: "Citi Field", lat: 40.7571, lon: -73.8458 },
+  { name: "Flushing Main St", lat: 40.7596, lon: -73.8303 },
+  { name: "Coney Island", lat: 40.5755, lon: -73.9707 },
+  { name: "Harlem (Apollo Theater)", lat: 40.8100, lon: -73.9500 },
+];

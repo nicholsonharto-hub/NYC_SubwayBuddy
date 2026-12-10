@@ -2,7 +2,33 @@
 
 An offline-first NYC subway helper, built by someone who just moved to New York and kept getting lost underground.
 
-> **Status:** Step 1 in progress. The offline data builder is written; waiting on the MTA data file to run it on real data. This README is updated as the project moves forward.
+> **Status:** First working version (v0.1). Plan a trip, see the fastest option, start a trip with a stop countdown, and change destination mid-ride – all offline. This README is updated as the project moves forward.
+
+## Try it
+
+Once GitHub Pages is on, open **https://nicholsonharto-hub.github.io/NYC_SubwayBuddy/app/** on your phone, then:
+
+- **iPhone (Safari):** Share button → **Add to Home Screen**
+- **Android (Chrome):** menu ⋮ → **Install app** / **Add to Home screen**
+
+Open it once with internet. After that it works with no signal at all.
+
+### What works now (v0.1)
+
+- **Search** stations or places ("Times Square", "Rockefeller Center"), offline
+- **Fastest route with real schedule times:** "Train at 9:37 AM, arrive 10:14 AM"
+- **Options side by side,** fastest first: stay inside (no extra fare), fewer transfers, exit & pay again, just walk
+- **Step-by-step directions:** uptown/downtown platform, which train toward where, how many stops, where to change (free, don't exit)
+- **Start trip:** countdown of stops, "Next stop is yours" and "Get off here!" alerts (vibration + notification where the phone allows), "I'm here" button to correct the timing
+- **I'm on a train:** pick your line, direction and last stop, then a new destination – works underground with no signal
+- **Saved & recent destinations** (e.g. Home, Work, Church), stored only on your phone
+
+### Known limits (v0.1)
+
+- Times come from the MTA's regular timetable; live delays and weekend service changes are not included yet.
+- Holiday schedules (calendar exceptions) are not applied yet.
+- **iPhone:** web apps can't vibrate, and alerts only fire while the app is open on screen. Reliable lock-screen alerts need the native app version (planned).
+- Fare labels assume a $3.00 base fare and that leaving the station means paying again; to be verified against current MTA/OMNY rules.
 
 ---
 
@@ -43,15 +69,14 @@ Existing apps (Google Maps, Citymapper, the MTA app) are good at routing, but th
 Everything below works **offline**. Anything that changes day to day (service changes, elevator outages) is downloaded whenever there is signal, kept on the phone, and shown with a "last updated" label.
 
 ### Core (my daily problem)
-- [ ] **Step 1 – Foundation:** Load MTA's public subway data (GTFS) and store it for offline use.
-  - [x] Data builder script (`scripts/build_data.py`)
-  - [ ] Run on the real MTA feed and check it
-  - [ ] Test case: 125 St (4/5/6) → Elmhurst Av (M/R), Sunday
-- [ ] **Step 2 – Simple routing:** Pick two stations and get train, direction, and stops.
-- [ ] **Step 3 – Change destination:** Mid-ride re-routing with "stay inside / exit and walk / just walk" options, fastest first.
-- [ ] **Step 4 – Fare-aware logic:** Verify MTA/OMNY transfer rules, then label extra costs.
-- [ ] **Step 5 – Location without GPS:** "I'm on this train" + stop counting + one-tap correction.
-- [ ] **Step 6 – Alerts:** Stop countdown, vibrations, missed-stop rescue.
+- [x] **Step 1 – Foundation:** MTA subway data (GTFS) converted to one 260 KB offline file with full weekday/Saturday/Sunday timetables.
+  - [x] Test case: 125 St (4/5/6) → Elmhurst Av, Sunday 9:30 AM → 5 to 59 St, free change to R, arrive 10:14 AM
+- [x] **Step 2 – Routing:** Fastest route using real schedule times (RAPTOR algorithm, runs on the phone).
+- [x] **Step 3 – Change destination:** Mid-ride re-routing with "stay inside / exit and pay / get off and walk" options, fastest first.
+- [ ] **Step 4 – Fare-aware logic:** Basic version done (exit = pay again). Still to verify MTA/OMNY transfer rules and fare amount.
+- [x] **Step 5 – Location without GPS (basic):** "I'm on a train" + schedule-based position + "I'm here" correction. Motion-sensor stop counting still to come.
+- [ ] **Step 6 – Alerts:** Basic version done (countdown, in-app alert, vibration/notification where supported). Missed-stop rescue and lock-screen alerts still to come.
+- [ ] **Step 6b – Native phone app:** wrap the same code (e.g. Capacitor) for reliable vibrations and lock-screen alerts on iPhone.
 
 ### Finding your way inside and out of the station
 - [ ] **Step 7 – Platform guidance:** Which platform serves which line and direction (uptown vs. downtown).
@@ -81,22 +106,41 @@ Everything below works **offline**. Anything that changes day to day (service ch
 ## Planned tech (subject to change)
 
 - **Data:** MTA public GTFS feeds (stations, routes, schedules, transfers, entrances)
-- **Prototype:** Installable web app (PWA) that works offline
+- **Routing:** RAPTOR algorithm in plain JavaScript, no server
+- **Prototype:** Installable web app (PWA) that works offline, hosted free on GitHub Pages
 - **Later:** Native iPhone/Android app for reliable background alerts and lock-screen countdown
 
 ## Project structure
 
 ```
-scripts/build_data.py   Converts MTA's GTFS feed into data/subway.json
-data/subway.json        The offline subway dataset the app loads (generated)
+app/                    The app (installable web app, works offline)
+  index.html            Single page
+  css/app.css           Styles (dark/light)
+  js/app.js             Screens, search, trip mode, alerts
+  js/router.js          Routing engine (RAPTOR) – runs on the phone
+  js/places.js          Landmarks you can search by name
+  data/subway.json      Offline subway data (generated)
+  sw.js                 Service worker: saves everything for offline use
+  manifest.webmanifest  Lets the phone install it like an app
+scripts/build_data.py   Converts MTA's GTFS feed into app/data/subway.json
+tests/router.test.mjs   Routing tests on real data (node tests/router.test.mjs)
+tests/e2e_browser.py    Browser test incl. offline (Playwright)
 ```
 
-### Building the offline data
+### Updating the subway data
 
-1. Download MTA's subway feed: https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip
-2. Run: `python scripts/build_data.py gtfs_subway.zip data/subway.json`
+The MTA publishes a new timetable a few times a year (current one: Nov 1, 2026 – May 15, 2027).
 
-The output contains every station, each line's stop order per direction (including express/local variants), typical travel time between stops, free in-system transfers, and walking links between nearby stations (for the "exit and walk" option).
+1. Download: https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip
+2. Run: `python scripts/build_data.py gtfs_subway.zip app/data/subway.json`
+3. Bump `VERSION` in `app/sw.js` so phones pick up the new data.
+
+### Running it on a computer
+
+```
+cd app && python3 -m http.server 8765
+# open http://localhost:8765
+```
 
 ## Test trips
 
@@ -117,3 +161,4 @@ The output contains every station, each line's stop order per direction (includi
 - **2026-12-10** – Project idea and plan written.
 - **2026-12-10** – Added the offline data builder (`scripts/build_data.py`) and test trips.
 - **2026-12-10** – Expanded roadmap: platform, exit and best-car guidance; traveler profiles (family, older people, wheelchair, luggage); elevator outages; service changes; saved trips.
+- **2026-12-10** – **v0.1:** first working app. Offline data with full timetables, routing engine with tests, trip planning, options (fastest first), step-by-step directions, trip countdown with alerts, mid-ride change of destination, saved places. Tested in a phone-sized browser, including fully offline.
