@@ -315,7 +315,7 @@ export class Router {
       // A slower option with fewer transfers, if it's not much slower
       const simpler = inside.find((r) => transfers(r.legs) < transfers(fastestInside.legs));
       if (simpler && simpler.arrive - fastestInside.arrive <= 10 * 60) {
-        options.push({ kind: "simple", title: "Fewer transfers", ...simpler });
+        options.push({ kind: "simple", title: transfers(simpler.legs) === 0 ? "Direct, no change" : "Fewer transfers", ...simpler });
       }
     }
     const fastestExit = exit[exit.length - 1];
@@ -341,7 +341,8 @@ export class Router {
       o.extraCost = (onboard ? o.fares : Math.max(0, o.fares - (rides ? 1 : 0))) * FARE;
       o.cost = o.fares * FARE;
     }
-    options.sort((a, b) => a.arrive - b.arrive);
+    // Fastest first; if two arrive at the same minute, the one with fewer changes wins
+    options.sort((a, b) => Math.round(a.arrive / 60) - Math.round(b.arrive / 60) || a.transfers - b.transfers || a.extraCost - b.extraCost);
     // Drop duplicates: same trains to the same stations (keep the earliest)
     const seen = new Set();
     const unique = options.filter((o) => {

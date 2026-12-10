@@ -2,7 +2,7 @@
 
 An offline-first NYC subway helper, built by someone who just moved to New York and kept getting lost underground.
 
-> **Status:** v0.2. Plan a trip, see the fastest option, start a trip with a stop countdown, and change destination mid-ride – all offline. This README is updated as the project moves forward.
+> **Status:** v0.3. Plan a trip, see the fastest option, start a trip with a stop countdown, and change destination mid-ride – all offline. This README is updated as the project moves forward.
 
 ## Try it
 
@@ -17,6 +17,7 @@ Open it once with internet. After that it works with no signal at all.
 
 - **Start from where you are:** 📍 *My current location* uses GPS, which works without internet above ground
 - **Go to any restaurant, shop or address:** e.g. "Joe's Pizza" or "350 5th Ave". Searching a new place needs signal; once used, it's saved on your phone and searchable offline (★ to keep it as a favorite)
+- **Google Maps search (optional):** add your own Google API key in Settings ⚙ and searches use the same place data as Google Maps, e.g. "Battery Park" lists The Battery, Battery Park City, the Statue of Liberty ferry… so you pick the exact spot
 - **Paste a Google Maps link** or coordinates to pin a location
 - **Stations and landmarks** ("Times Square", "Rockefeller Center") always searchable offline
 - **Walking directions to and from the station:** "Walk 7 min (387 m) west to 125 St station", "Exit and walk 2 min southeast to Joe's Pizza"
@@ -116,6 +117,22 @@ Everything below works **offline**. Anything that changes day to day (service ch
 - **Prototype:** Installable web app (PWA) that works offline, hosted free on GitHub Pages
 - **Later:** Native iPhone/Android app for reliable background alerts and lock-screen countdown
 
+## Setting up Google Maps search (optional, about 10 minutes)
+
+The app works without this (it uses free OpenStreetMap search). With a Google key, place search matches Google Maps.
+
+1. Go to https://console.cloud.google.com and sign in with your Google account.
+2. Create a project (e.g. "Subway Buddy").
+3. Set up billing for the project. Google requires a card on file, but personal use should stay inside the free monthly allowance (Autocomplete: 10,000 requests/month free; session usage free). Set a **budget alert** (Billing → Budgets & alerts, e.g. $1) so you're warned if anything is ever charged.
+4. **APIs & Services → Library →** enable **Places API (New)**.
+5. **APIs & Services → Credentials → Create credentials → API key.**
+6. Restrict the key (important, because it's used from a web page):
+   - *Application restrictions:* **Websites** → add `https://nicholsonharto-hub.github.io/*`
+   - *API restrictions:* **Restrict key** → only **Places API (New)**
+7. Copy the key, open the app → **⚙ Settings** → paste → **Save & test**.
+
+The key is stored only on your phone. It is never written into the code or this repository.
+
 ## Project structure
 
 ```
@@ -173,3 +190,4 @@ cd app && python3 -m http.server 8765
 - **2026-12-10** – **v0.1:** first working app. Offline data with full timetables, routing engine with tests, trip planning, options (fastest first), step-by-step directions, trip countdown with alerts, mid-ride change of destination, saved places. Tested in a phone-sized browser, including fully offline.
 - **2026-12-10** – **v0.2:** plan from/to real places, not just stations. My current location (GPS), online search for restaurants/shops/addresses, map-link pasting, searched places reusable offline, walking directions to and from stations.
 - **2026-12-10** – **v0.2.1:** the app now updates itself on the next open with signal and shows its version number on the home screen.
+- **2026-12-10** – **v0.3:** optional Google Maps place search (your own key, stored only on the phone) with a Settings screen; "Direct, no change" option shown first when it's just as fast; wording fixes.

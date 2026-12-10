@@ -3,12 +3,13 @@
 import { Router, fmtTime, secondsOfDay, lineSort, FARE, haversineM } from "./router.js";
 import { LANDMARKS } from "./places.js";
 
-export const APP_VERSION = "0.2.1";
+export const APP_VERSION = "0.3.0";
 
 const $view = document.getElementById("view");
 const $title = document.getElementById("title");
 const $back = document.getElementById("back");
 const $toast = document.getElementById("toast");
+document.getElementById("settings-btn").addEventListener("click", () => { if (state.screen !== "settings") go("settings"); });
 
 let R = null;          // Router
 let DATA = null;
@@ -144,6 +145,44 @@ function render() {
   if (s === "results") return renderResults();
   if (s === "detail") return renderDetail();
   if (s === "trip") return renderTrip();
+  if (s === "settings") return renderSettings();
+}
+
+// ---------- SETTINGS ------------------------------------------------------------
+function renderSettings() {
+  $title.textContent = "Settings";
+  const key = store.get("gkey", "");
+  $view.innerHTML = `<div class="card">
+      <h2 style="margin-top:0">Google Maps search</h2>
+      <p class="muted" style="font-size:15px">Add your own Google API key to search places exactly like Google Maps
+      (restaurants, shops, addresses). The key is saved only on this phone.
+      Without a key, the app uses a free OpenStreetMap search.</p>
+      <div class="field"><label for="gkey">Google API key</label>
+        <input id="gkey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…" value="${esc(key)}"></div>
+      <div class="row"><button class="btn" id="gsave" type="button">Save & test</button>
+        ${key ? `<button class="btn secondary" id="gdel" type="button">Remove</button>` : ""}</div>
+      <p id="gstatus" class="note" ${key ? "" : "hidden"}>${key ? "A key is saved. Searches use Google Maps." : ""}</p>
+    </div>
+    <div class="card"><h2 style="margin-top:0">About</h2>
+      <p class="muted" style="font-size:15px">Version ${APP_VERSION}. Subway data from the MTA, valid ${fmtDate(DATA.valid_from)} – ${fmtDate(DATA.valid_to)}.
+      Trip planning, the "I'm on a train" screen, saved places and stop alerts all work without signal.</p></div>`;
+  const status = document.getElementById("gstatus");
+  document.getElementById("gsave").addEventListener("click", async () => {
+    const k = document.getElementById("gkey").value.trim();
+    if (!k) return toast("Paste your key first.");
+    status.hidden = false; status.textContent = "Testing with a search for \"Battery Park\"…";
+    try {
+      const r = await searchGoogle("Battery Park", undefined, k);
+      googleSession = null;
+      store.set("gkey", k);
+      status.textContent = `Works! Google found ${r.length} places, e.g. "${r[0]?.label || "—"}". Searches now use Google Maps.`;
+    } catch (e) {
+      status.textContent = e.google
+        ? `Google said no (error ${e.status}). Check the key, that "Places API (New)" is enabled, and that the key allows this website.`
+        : "Couldn't reach Google. Are you online?";
+    }
+  });
+  document.getElementById("gdel")?.addEventListener("click", () => { store.set("gkey", ""); renderSettings(); toast("Key removed."); });
 }
 
 // ---------- place field (autocomplete) ---------------------------------------
@@ -165,7 +204,42 @@ function parseCoords(text) {
   return null;
 }
 
+// Google Places (New): same place data as Google Maps. Needs your own API key, which is
+// stored only on this phone (Settings), never in the code or on GitHub.
+const NYC_RECT = { low: { latitude: 40.49, longitude: -74.26 }, high: { latitude: 40.92, longitude: -73.70 } };
+let googleSession = null;
+const newSession = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+
+async function searchGoogle(q, signal, key) {
+  googleSession ||= newSession();
+  const res = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+    method: "POST", signal,
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key },
+    body: JSON.stringify({ input: q, sessionToken: googleSession, locationRestriction: { rectangle: NYC_RECT }, includedRegionCodes: ["us"] }),
+  });
+  if (!res.ok) throw Object.assign(new Error("google " + res.status), { google: true, status: res.status });
+  const js = await res.json();
+  return (js.suggestions || []).filter((x) => x.placePrediction).map(({ placePrediction: p }) => ({
+    kind: "google",
+    label: p.structuredFormat?.mainText?.text || p.text?.text || "Place",
+    sub: (p.structuredFormat?.secondaryText?.text || "").replace(/, USA$/, ""),
+    placeId: p.placeId,
+  }));
+}
+
+async function googleDetails(placeId, key) {
+  const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(googleSession || "")}`;
+  const res = await fetch(url, { headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "id,displayName,formattedAddress,location" } });
+  googleSession = null; // a session ends when a place is picked
+  if (!res.ok) throw new Error("google details " + res.status);
+  const d = await res.json();
+  return { lat: d.location.latitude, lon: d.location.longitude, name: d.displayName?.text || "Place",
+    sub: (d.formattedAddress || "").replace(/, USA$/, ""), gid: d.id };
+}
+
 async function searchOnline(q, signal) {
+  const key = store.get("gkey", "");
+  if (key) return searchGoogle(q, signal, key);
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&lat=40.75&lon=-73.98&bbox=${NYC_BBOX}`;
   const res = await fetch(url, { signal });
   if (!res.ok) throw new Error("search failed");
@@ -206,7 +280,7 @@ function placeField(id, label, value, onPick, placeholder, { allowGps = false } 
   };
   const draw = (status = "") => {
     const rows = items.map((it, i) => {
-      const icon = { saved: "★ ", recent: "↺ ", place: "📍 ", online: "📍 ", gps: "🧭 ", pin: "📌 " }[it.kind] || "";
+      const icon = { saved: "★ ", recent: "↺ ", place: "📍 ", online: "📍 ", google: "📍 ", gps: "🧭 ", pin: "📌 " }[it.kind] || "";
       const right = it.lines ? bullets(it.lines) : `<small>${esc(it.sub || { saved: "Saved", recent: "Recent", place: "Place", gps: "Uses GPS, works offline", pin: "From link" }[it.kind] || "")}</small>`;
       return `<button type="button" data-i="${i}"><span>${icon}${esc(it.label)}</span>${right}</button>`;
     }).join("");
@@ -214,6 +288,12 @@ function placeField(id, label, value, onPick, placeholder, { allowGps = false } 
     box.hidden = !rows && !status;
     box.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
       const it = items[+b.dataset.i];
+      if (it.kind === "google") {
+        input.value = "Getting location…";
+        try { const pl = await googleDetails(it.placeId, store.get("gkey", "")); pick({ kind: "google", label: it.label, sub: pl.sub, place: pl }); }
+        catch { input.value = ""; toast("Couldn't get that place from Google. Check your signal."); }
+        return;
+      }
       if (it.kind === "gps") {
         input.value = "Finding you…";
         try { pick({ kind: "gps", label: "My location", place: await getMyLocation() }); }
@@ -236,14 +316,16 @@ function placeField(id, label, value, onPick, placeholder, { allowGps = false } 
     if (!navigator.onLine) { draw("No signal: showing stations, landmarks and places you've used before."); return; }
     timer = setTimeout(async () => {
       ctrl = new AbortController();
-      draw("Searching restaurants, shops & addresses…");
+      draw(store.get("gkey", "") ? "Searching Google Maps…" : "Searching restaurants, shops & addresses…");
       try {
         const online = await searchOnline(q, ctrl.signal);
         const have = new Set(items.map((i) => i.label.toLowerCase()));
         items.push(...online.filter((o) => !have.has(o.label.toLowerCase())));
         draw(online.length ? "" : "No more matches.");
       } catch (e) {
-        if (e.name !== "AbortError") draw("Couldn't search online right now. Stations and saved places still work.");
+        if (e.name === "AbortError") return;
+        if (e.google) draw(`Google search didn't work (error ${e.status}). Check your key in Settings ⚙.`);
+        else draw("Couldn't search online right now. Stations and saved places still work.");
       }
     }, 350);
   };
@@ -490,7 +572,7 @@ function stepsHtml(o) {
     if (l.type === "access") {
       if (state.from && !state.from.station && state.mode !== "onboard") {
         const w = walkTo(state.from, l.to);
-        out.push(step("🚶", `Walk to ${stName(l.to)} station`,
+        out.push(step("🚶", `Walk to ${stName(l.to)}${/station/i.test(stName(l.to)) ? "" : " station"}`,
           `About ${mins(l.secs - 120)} min (${w.m} m) ${w.dir}. Look for the subway entrance with ${bullets(R.linesAt(l.to))}.`, null));
       } else {
         out.push(step("🚇", "Go into the station", `About ${mins(l.secs)} min to reach the platform.`, null));
@@ -509,7 +591,7 @@ function stepsHtml(o) {
         `<details><summary>Show stops</summary><ol>${stops}</ol></details>`, l.arrive));
     } else if (l.type === "transfer") {
       const next = legs[i + 1];
-      const where = l.from === l.to ? stName(l.from) : `${stName(l.from)} → ${stName(l.to)}`;
+      const where = stName(l.from) === stName(l.to) ? `At ${stName(l.from)}` : `${stName(l.from)} → ${stName(l.to)}`;
       out.push(step("⇄", `Change trains (free)`, `${esc(where)}. Follow signs for ${next?.type === "ride" ? bullet(next.route) : "your train"}. Don't go through the exit gates. About ${mins(l.secs)} min.`, null));
     } else if (l.type === "walk") {
       const last = !legs.slice(i + 1).some((x) => x.type === "ride");

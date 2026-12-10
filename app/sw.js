@@ -1,6 +1,6 @@
 // Service worker: saves the whole app (including the subway data) on the phone,
 // so it opens and works with no signal. Bump VERSION whenever files change.
-const VERSION = "sb-v3";
+const VERSION = "sb-v4";
 const FILES = [
   "./",
   "index.html",
