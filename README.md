@@ -40,17 +40,43 @@ Existing apps (Google Maps, Citymapper, the MTA app) are good at routing, but th
 
 ## Roadmap
 
+Everything below works **offline**. Anything that changes day to day (service changes, elevator outages) is downloaded whenever there is signal, kept on the phone, and shown with a "last updated" label.
+
+### Core (my daily problem)
 - [ ] **Step 1 – Foundation:** Load MTA's public subway data (GTFS) and store it for offline use.
   - [x] Data builder script (`scripts/build_data.py`)
   - [ ] Run on the real MTA feed and check it
   - [ ] Test case: 125 St (4/5/6) → Elmhurst Av (M/R), Sunday
 - [ ] **Step 2 – Simple routing:** Pick two stations and get train, direction, and stops.
-- [ ] **Step 3 – Entrances & direction:** Add uptown/downtown entrance guidance.
-- [ ] **Step 4 – Change destination:** Mid-ride re-routing with "stay inside / exit and walk / just walk" options.
-- [ ] **Step 5 – Fare-aware logic:** Verify MTA/OMNY transfer rules, then label extra costs.
-- [ ] **Step 6 – Location without GPS:** "I'm on this train" + stop counting + one-tap correction.
-- [ ] **Step 7 – Alerts:** Stop countdown, vibrations, lock-screen display (native app).
-- [ ] **Step 8 – Polish & real-world testing** on my own commutes.
+- [ ] **Step 3 – Change destination:** Mid-ride re-routing with "stay inside / exit and walk / just walk" options, fastest first.
+- [ ] **Step 4 – Fare-aware logic:** Verify MTA/OMNY transfer rules, then label extra costs.
+- [ ] **Step 5 – Location without GPS:** "I'm on this train" + stop counting + one-tap correction.
+- [ ] **Step 6 – Alerts:** Stop countdown, vibrations, missed-stop rescue.
+
+### Finding your way inside and out of the station
+- [ ] **Step 7 – Platform guidance:** Which platform serves which line and direction (uptown vs. downtown).
+- [ ] **Step 8 – Exit guidance:** Which exit/stairs gets you closest to your destination, using MTA's entrance & exit data.
+- [ ] **Step 9 – Best car to ride in:** Which car stops nearest the exit or transfer stairs. No official dataset, so this is collected by hand, starting with my own stations.
+
+### Who's traveling (accessibility mode)
+- [ ] **Step 10 – Traveler profiles** that change the route:
+  - Just me – fastest, stairs fine
+  - With family / kids / stroller – prefer elevators, avoid long stairs
+  - With older people – fewer transfers, less walking, elevators/escalators
+  - Wheelchair – step-free only (elevators, ramps)
+  - Big luggage (e.g. from the airport) – elevators and ramps
+- [ ] **Step 11 – Elevator outages:** Download MTA's outage list when online, avoid broken elevators.
+
+### Staying up to date
+- [ ] **Step 12 – Plain-language service changes:** e.g. "This Sunday the R skips Elmhurst Av – take the M." English first.
+- [ ] **Step 13 – Saved trips:** Home, Work, Church – one tap.
+
+### Later (when sharing with others)
+- [ ] Indonesian language (then others)
+- [ ] "First week in NYC" guide (OMNY, uptown/downtown, express vs. local)
+- [ ] Weekly fare-cap tracker (verify current OMNY rules first)
+- [ ] Design and interface (not decided yet)
+- [ ] Phone app version for lock-screen countdown and reliable vibrations
 
 ## Planned tech (subject to change)
 
@@ -82,8 +108,12 @@ The output contains every station, each line's stop order per direction (includi
 - How complete is MTA's entrance data for telling uptown from downtown entrances?
 - Exact OMNY transfer rules between nearby stations
 - How reliable stop counting is using the phone's motion sensor
+- Does MTA's entrance data say which entrance serves uptown vs. downtown?
+- Best-car data: no official source found yet – collect by hand, starting with my stations
+- Which MTA accessibility and elevator-outage feeds to use, and how often they update
 
 ## Changelog
 
 - **2026-12-10** – Project idea and plan written.
 - **2026-12-10** – Added the offline data builder (`scripts/build_data.py`) and test trips.
+- **2026-12-10** – Expanded roadmap: platform, exit and best-car guidance; traveler profiles (family, older people, wheelchair, luggage); elevator outages; service changes; saved trips.
