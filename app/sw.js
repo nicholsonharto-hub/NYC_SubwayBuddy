@@ -1,6 +1,6 @@
 // Service worker: saves the whole app (including the subway data) on the phone,
 // so it opens and works with no signal. Bump VERSION whenever files change.
-const VERSION = "sb-v2";
+const VERSION = "sb-v3";
 const FILES = [
   "./",
   "index.html",
@@ -16,7 +16,8 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser's own cache so a new version really downloads fresh files
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

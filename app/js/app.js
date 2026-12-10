@@ -3,6 +3,8 @@
 import { Router, fmtTime, secondsOfDay, lineSort, FARE, haversineM } from "./router.js";
 import { LANDMARKS } from "./places.js";
 
+export const APP_VERSION = "0.2.1";
+
 const $view = document.getElementById("view");
 const $title = document.getElementById("title");
 const $back = document.getElementById("back");
@@ -260,7 +262,7 @@ function renderHome() {
       <button role="tab" data-tab="train" aria-selected="${state.tab === "train"}">I'm on a train</button>
     </div>
     <div id="pane"></div>
-    <p class="footer">Timetable valid ${fmtDate(DATA.valid_from)} – ${fmtDate(DATA.valid_to)} · Works without signal</p>`;
+    <p class="footer">Version ${APP_VERSION} · Timetable valid ${fmtDate(DATA.valid_from)} – ${fmtDate(DATA.valid_to)} · Works without signal</p>`;
   $view.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { state.tab = b.dataset.tab; renderHome(); }));
   const pane = $view.querySelector("#pane");
   if (state.tab === "plan") renderPlanPane(pane); else renderTrainPane(pane);
@@ -714,8 +716,19 @@ async function boot() {
   }
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").then(() => {
+    // When a new version is installed, reload once so you see it right away
+    // (never in the middle of a trip).
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloaded || state.screen === "trip") return;
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
       document.getElementById("offline-badge").textContent = "Offline ready";
+      reg.update().catch(() => {});
+      // Check for updates whenever the app comes back to the screen
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(() => {
       document.getElementById("offline-badge").textContent = "Online only";
     });

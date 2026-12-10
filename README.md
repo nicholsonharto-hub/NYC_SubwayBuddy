@@ -140,7 +140,9 @@ The MTA publishes a new timetable a few times a year (current one: Nov 1, 2026 �
 
 1. Download: https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip
 2. Run: `python scripts/build_data.py gtfs_subway.zip app/data/subway.json`
-3. Bump `VERSION` in `app/sw.js` so phones pick up the new data.
+3. Bump `VERSION` in `app/sw.js` (and `APP_VERSION` in `app/js/app.js`) so phones pick up the new data.
+
+Phones update automatically: the next time the app is opened with signal, it downloads the new version and reloads once (never in the middle of a trip). The version number is shown at the bottom of the home screen.
 
 ### Running it on a computer
 
@@ -170,3 +172,4 @@ cd app && python3 -m http.server 8765
 - **2026-12-10** – Expanded roadmap: platform, exit and best-car guidance; traveler profiles (family, older people, wheelchair, luggage); elevator outages; service changes; saved trips.
 - **2026-12-10** – **v0.1:** first working app. Offline data with full timetables, routing engine with tests, trip planning, options (fastest first), step-by-step directions, trip countdown with alerts, mid-ride change of destination, saved places. Tested in a phone-sized browser, including fully offline.
 - **2026-12-10** – **v0.2:** plan from/to real places, not just stations. My current location (GPS), online search for restaurants/shops/addresses, map-link pasting, searched places reusable offline, walking directions to and from stations.
+- **2026-12-10** – **v0.2.1:** the app now updates itself on the next open with signal and shows its version number on the home screen.
