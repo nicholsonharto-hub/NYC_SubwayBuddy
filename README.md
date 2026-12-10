@@ -2,7 +2,7 @@
 
 An offline-first NYC subway helper, built by someone who just moved to New York and kept getting lost underground.
 
-> **Status:** Planning. Nothing is built yet. This README is updated as the project moves forward.
+> **Status:** Step 1 in progress. The offline data builder is written; waiting on the MTA data file to run it on real data. This README is updated as the project moves forward.
 
 ---
 
@@ -41,6 +41,9 @@ Existing apps (Google Maps, Citymapper, the MTA app) are good at routing, but th
 ## Roadmap
 
 - [ ] **Step 1 – Foundation:** Load MTA's public subway data (GTFS) and store it for offline use.
+  - [x] Data builder script (`scripts/build_data.py`)
+  - [ ] Run on the real MTA feed and check it
+  - [ ] Test case: 125 St (4/5/6) → Elmhurst Av (M/R), Sunday
 - [ ] **Step 2 – Simple routing:** Pick two stations and get train, direction, and stops.
 - [ ] **Step 3 – Entrances & direction:** Add uptown/downtown entrance guidance.
 - [ ] **Step 4 – Change destination:** Mid-ride re-routing with "stay inside / exit and walk / just walk" options.
@@ -55,6 +58,25 @@ Existing apps (Google Maps, Citymapper, the MTA app) are good at routing, but th
 - **Prototype:** Installable web app (PWA) that works offline
 - **Later:** Native iPhone/Android app for reliable background alerts and lock-screen countdown
 
+## Project structure
+
+```
+scripts/build_data.py   Converts MTA's GTFS feed into data/subway.json
+data/subway.json        The offline subway dataset the app loads (generated)
+```
+
+### Building the offline data
+
+1. Download MTA's subway feed: https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip
+2. Run: `python scripts/build_data.py gtfs_subway.zip data/subway.json`
+
+The output contains every station, each line's stop order per direction (including express/local variants), typical travel time between stops, free in-system transfers, and walking links between nearby stations (for the "exit and walk" option).
+
+## Test trips
+
+- **Sunday church:** 125 St (4/5/6) → Elmhurst Av (M/R, Queens)
+- **Short hop:** Rockefeller Center → Times Square (should suggest walking)
+
 ## Open questions
 
 - How complete is MTA's entrance data for telling uptown from downtown entrances?
@@ -64,3 +86,4 @@ Existing apps (Google Maps, Citymapper, the MTA app) are good at routing, but th
 ## Changelog
 
 - **2026-12-10** – Project idea and plan written.
+- **2026-12-10** – Added the offline data builder (`scripts/build_data.py`) and test trips.
